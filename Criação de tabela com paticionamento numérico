@@ -1,0 +1,48 @@
+DECLARE
+    v_sql         CLOB;
+    v_owner       VARCHAR2(30) := 'MEU_SCHEMA'; -- Defina seu Owner aqui
+    v_table_name  VARCHAR2(30) := 'VENDAS';
+    v_max_part    INTEGER      := 300;
+    v_prefix      VARCHAR2(65);
+BEGIN
+    v_owner  := UPPER(v_owner);
+    v_prefix := v_owner || '.';
+
+    -- 1. Criação da Tabela Particionada com Owner
+    v_sql := 'CREATE TABLE ' || v_prefix || v_table_name || ' (
+                id_venda      NUMBER,
+                client_id     NUMBER,
+                partition_key NUMBER,
+                data_venda    DATE,
+                valor         NUMBER(10,2)
+              ) 
+              PARTITION BY RANGE (partition_key) (';
+
+    FOR i IN 1..v_max_part LOOP
+        v_sql := v_sql || 'PARTITION p_' || i || ' VALUES LESS THAN (' || (i + 1) || ')';
+        IF i < v_max_part THEN
+            v_sql := v_sql || ', ';
+        END IF;
+    END LOOP;
+
+    v_sql := v_sql || ')';
+
+    EXECUTE IMMEDIATE v_sql;
+    DBMS_OUTPUT.PUT_LINE('Tabela ' || v_prefix || v_table_name || ' criada.');
+
+    -- 2. Criação do Índice na PARTITION_KEY com Owner
+    EXECUTE IMMEDIATE 'CREATE INDEX ' || v_prefix || 'idx_' || v_table_name || '_part_key 
+                       ON ' || v_prefix || v_table_name || ' (partition_key) LOCAL';
+
+    -- 3. Criação do Índice no CLIENT_ID com Owner
+    EXECUTE IMMEDIATE 'CREATE INDEX ' || v_prefix || 'idx_' || v_table_name || '_client_id 
+                       ON ' || v_prefix || v_table_name || ' (client_id) LOCAL';
+
+    DBMS_OUTPUT.PUT_LINE('Índices criados com sucesso no owner ' || v_owner);
+
+EXCEPTION
+    WHEN OTHERS THEN
+        DBMS_OUTPUT.PUT_LINE('Erro: ' || SQLERRM);
+        RAISE;
+END;
+/
